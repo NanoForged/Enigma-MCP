@@ -29,6 +29,8 @@ def checkVersion = tasks.register('checkVersion') {
 		connection.readTimeout = 10000
 		if (connection instanceof HttpURLConnection) {
 			connection.instanceFollowRedirects = false
+			connection.setRequestProperty('User-Agent', "NanoForged-Enigma-MCP/${enigmaVersion}")
+			connection.setRequestProperty('Accept', 'application/xml, text/xml')
 			if (mavenUser.isPresent() && mavenPassword.isPresent()) {
 				if (metadata.scheme != 'https') {
 					throw new GradleException('Authenticated Maven publication requires HTTPS.')
@@ -36,9 +38,14 @@ def checkVersion = tasks.register('checkVersion') {
 				def credentials = "${mavenUser.get()}:${mavenPassword.get()}".getBytes('UTF-8')
 				connection.setRequestProperty('Authorization', 'Basic ' + Base64.encoder.encodeToString(credentials))
 			}
-			if (connection.responseCode == 404) return
-			if (connection.responseCode != 200) {
-				throw new GradleException("Maven version check failed with HTTP ${connection.responseCode}.")
+			def status = connection.responseCode
+			if (status == 404) return
+			if (status != 200) {
+				def trace = ['Server', 'CF-Ray', 'CF-Mitigated'].collect { header ->
+					def value = connection.getHeaderField(header)
+					value ? "${header}=${value}" : null
+				}.findAll().join(', ')
+				throw new GradleException("Maven version check failed with HTTP ${status} (${trace}).")
 			}
 		}
 
