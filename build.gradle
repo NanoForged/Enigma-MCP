@@ -1,3 +1,5 @@
+import org.gradle.authentication.http.BasicAuthentication
+
 plugins {
 	id 'maven-publish'
 	id 'com.gradleup.shadow' version '8.3.9' apply false
@@ -7,6 +9,8 @@ plugins {
 def enigmaGroup = 'io.github.nanoforged.enigma'
 def enigmaVersion = providers.gradleProperty('enigma_version').get()
 def mavenUrl = providers.environmentVariable('MAVEN_URL').getOrElse('')
+def mavenUser = providers.environmentVariable('MAVEN_USERNAME')
+def mavenPassword = providers.environmentVariable('MAVEN_PASSWORD')
 
 def checkVersion = tasks.register('checkVersion') {
 	doLast {
@@ -20,14 +24,33 @@ def checkVersion = tasks.register('checkVersion') {
 
 		def base = mavenUrl.replaceAll('/+$', '')
 		def metadata = URI.create("${base}/${enigmaGroup.replace('.', '/')}/enigma/maven-metadata.xml")
-		def xml
+		def connection = metadata.toURL().openConnection()
+		connection.connectTimeout = 10000
+		connection.readTimeout = 10000
+		if (connection instanceof HttpURLConnection) {
+			connection.instanceFollowRedirects = false
+			if (mavenUser.isPresent() && mavenPassword.isPresent()) {
+				if (metadata.scheme != 'https') {
+					throw new GradleException('Authenticated Maven publication requires HTTPS.')
+				}
+				def credentials = "${mavenUser.get()}:${mavenPassword.get()}".getBytes('UTF-8')
+				connection.setRequestProperty('Authorization', 'Basic ' + Base64.encoder.encodeToString(credentials))
+			}
+			if (connection.responseCode == 404) return
+			if (connection.responseCode != 200) {
+				throw new GradleException("Maven version check failed with HTTP ${connection.responseCode}.")
+			}
+		}
+
+		def versions
 		try {
-			xml = metadata.toURL().getText(connectTimeout: 10000, readTimeout: 10000)
+			versions = connection.inputStream.withCloseable {
+				new groovy.xml.XmlSlurper().parse(it).versioning.versions.version*.text()
+			}
 		} catch (FileNotFoundException firstRelease) {
 			return
 		}
 
-		def versions = new groovy.xml.XmlSlurper().parseText(xml).versioning.versions.version*.text()
 		if (versions.contains(enigmaVersion)) {
 			throw new GradleException("${enigmaGroup}:enigma:${enigmaVersion} has already been released.")
 		}
@@ -110,9 +133,10 @@ allprojects {
 					url = mavenUrl
 					if (url.scheme != 'file') {
 						credentials {
-							username = providers.environmentVariable('MAVEN_USERNAME').orNull
-							password = providers.environmentVariable('MAVEN_PASSWORD').orNull
+							username = mavenUser.orNull
+							password = mavenPassword.orNull
 						}
+						authentication { basic(BasicAuthentication) }
 					}
 				}
 			}
