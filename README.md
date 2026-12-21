@@ -35,7 +35,17 @@ All five modules use the group `io.github.nanoforged.enigma` and the version in 
 
 For local development, run `./gradlew publishToMavenLocal` and add `mavenLocal()` to the consuming build. Paragon pins the version in `alphacore/gradle/libs.versions.toml`.
 
-Maintainers can run the [Release workflow](.github/workflows/release.yml) after updating `enigma_version`. It builds and tests all modules before publishing. GitHub Actions supplies `MAVEN_USERNAME` and `MAVEN_PASSWORD` at the publishing step. The optional `MAVEN_URL` selects the target repository. By default the workflow selects NanoForged’s snapshots or releases repository from the version suffix.
+## Publishing
+
+Update `enigma_version` and run the [Release workflow](.github/workflows/release.yml). It builds and tests all modules before publishing. The version suffix selects NanoForged’s snapshots or releases repository.
+
+| GitHub Actions secret | Value |
+| --- | --- |
+| `MAVEN_USERNAME` | Reposilite token name |
+| `MAVEN_PASSWORD` | Secret issued for that token |
+| `MAVEN_URL` | Optional override for the full repository URL |
+
+The token needs write access to the target repository’s `io/github/nanoforged/enigma/` path. The release job checks authentication before uploading the first module.
 
 ## Project history and license
 

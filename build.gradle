@@ -12,32 +12,52 @@ def mavenUrl = providers.environmentVariable('MAVEN_URL').getOrElse('')
 def mavenUser = providers.environmentVariable('MAVEN_USERNAME')
 def mavenPassword = providers.environmentVariable('MAVEN_PASSWORD')
 
+def openRepository = { URI endpoint ->
+	def connection = endpoint.toURL().openConnection()
+	connection.connectTimeout = 10000
+	connection.readTimeout = 10000
+	if (connection instanceof HttpURLConnection) {
+		connection.instanceFollowRedirects = false
+		connection.setRequestProperty('User-Agent', "NanoForged-Enigma-MCP/${enigmaVersion}")
+		if (mavenUser.isPresent() && mavenPassword.isPresent()) {
+			if (endpoint.scheme != 'https') {
+				throw new GradleException('Authenticated Maven publication requires HTTPS.')
+			}
+			def credentials = "${mavenUser.get()}:${mavenPassword.get()}".getBytes('UTF-8')
+			connection.setRequestProperty('Authorization', 'Basic ' + Base64.encoder.encodeToString(credentials))
+		}
+	}
+	return connection
+}
+
 def checkVersion = tasks.register('checkVersion') {
 	doLast {
 		if (enigmaVersion.isBlank()) {
 			throw new GradleException('Set enigma_version before publishing.')
 		}
 
-		if (enigmaVersion.endsWith('-SNAPSHOT') || mavenUrl.isBlank()) {
-			return
+		if (mavenUrl.isBlank()) return
+		def repository = URI.create(mavenUrl)
+		if (repository.host == 'maven.c0d3.top' && mavenUser.isPresent() && mavenPassword.isPresent()) {
+			// Public metadata can be read anonymously. Check the Reposilite session separately.
+			def session = openRepository(repository.resolve('/api/auth/me'))
+			try {
+				def status = session.responseCode
+				if (status == 401) {
+					throw new GradleException('Reposilite rejected the token (HTTP 401). Check MAVEN_USERNAME (token name) and MAVEN_PASSWORD (token secret).')
+				}
+				logger.lifecycle("Reposilite authentication check: HTTP ${status}")
+			} finally {
+				session.disconnect()
+			}
 		}
 
+		if (enigmaVersion.endsWith('-SNAPSHOT')) return
 		def base = mavenUrl.replaceAll('/+$', '')
 		def metadata = URI.create("${base}/${enigmaGroup.replace('.', '/')}/enigma/maven-metadata.xml")
-		def connection = metadata.toURL().openConnection()
-		connection.connectTimeout = 10000
-		connection.readTimeout = 10000
+		def connection = openRepository(metadata)
 		if (connection instanceof HttpURLConnection) {
-			connection.instanceFollowRedirects = false
-			connection.setRequestProperty('User-Agent', "NanoForged-Enigma-MCP/${enigmaVersion}")
 			connection.setRequestProperty('Accept', 'application/xml, text/xml')
-			if (mavenUser.isPresent() && mavenPassword.isPresent()) {
-				if (metadata.scheme != 'https') {
-					throw new GradleException('Authenticated Maven publication requires HTTPS.')
-				}
-				def credentials = "${mavenUser.get()}:${mavenPassword.get()}".getBytes('UTF-8')
-				connection.setRequestProperty('Authorization', 'Basic ' + Base64.encoder.encodeToString(credentials))
-			}
 			def status = connection.responseCode
 			if (status == 404) return
 			if (status != 200) {
