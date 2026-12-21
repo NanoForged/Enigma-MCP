@@ -29,6 +29,8 @@ public abstract class Global {
 		StdioClientTransport transport = new StdioClientTransport(serverParams, McpJsonDefaults.getMapper());
 		transport.setStdErrorHandler(msg -> System.out.println("[Enigma test server] " + msg));
 		CLIENT = McpClient.sync(transport).build();
+		// All test classes share this client and the server process it starts.
+		Runtime.getRuntime().addShutdownHook(new Thread(CLIENT::closeGracefully, "close-enigma-test-client"));
 		CLIENT.initialize();
 
 		FILE_SYSTEM = Jimfs.newFileSystem();

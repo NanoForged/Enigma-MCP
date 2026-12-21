@@ -258,7 +258,8 @@ public class EnigmaProject implements ProjectView {
 
 			if (node != null) {
 				ClassNode translatedNode = new ClassNode();
-				node.accept(new TranslationClassVisitor(proposingTranslator, Enigma.ASM_VERSION, translatedNode));
+				node.accept(new TranslationClassVisitor(proposingTranslator, mapper.getJarIndex(),
+						Enigma.ASM_VERSION, translatedNode));
 				return translatedNode;
 			}
 
@@ -396,10 +397,16 @@ public class EnigmaProject implements ProjectView {
 			return;
 		}
 
+		if (entry instanceof ClassEntry) {
+			// Renaming a parent also changes the binary names of all of its children.
+			inverseTranslator.refreshClasses(proposingTranslator);
+			return;
+		}
+
 		String oldName = Objects.requireNonNullElse(prevMapping.targetName(), entry.getName());
 		String newName = change.getDeobfName().isSet() ? change.getDeobfName().getNewValue() : entry.getName();
 
-		for (Entry<?> equivalentEntry : mapper.getObfResolver().resolveEquivalentEntries(change.getTarget())) {
+		for (Entry<?> equivalentEntry : mapper.getObfResolver().resolveEquivalentEntries(entry)) {
 			inverseTranslator.refreshName(equivalentEntry, oldName, newName);
 		}
 	}

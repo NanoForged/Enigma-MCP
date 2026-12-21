@@ -8,8 +8,10 @@ import io.modelcontextprotocol.spec.McpSchema;
 
 import cuchaz.enigma.EnigmaProject;
 import cuchaz.enigma.translation.mapping.AccessModifier;
+import cuchaz.enigma.translation.mapping.EntryChange;
 import cuchaz.enigma.translation.mapping.EntryMapping;
 import cuchaz.enigma.translation.mapping.EntryRemapper;
+import cuchaz.enigma.translation.mapping.EntryUtil;
 import cuchaz.enigma.translation.representation.entry.Entry;
 import cuchaz.enigma.utils.validation.ValidationContext;
 
@@ -46,13 +48,13 @@ public record EditMappingTool(EnigmaProject project) implements TypedArgTool<Edi
 			return McpTools.error(errorOut.toString());
 		}
 
-		EntryMapping mapping;
+		entry = EntryUtil.sourceEntry(project, entry);
+		EntryMapping previous = remapper.getDeobfMapping(entry);
+		EntryMapping mapping = previous;
 
 		if (arg.new_name == null && arg.javadoc == null && arg.access == null) {
 			mapping = EntryMapping.DEFAULT;
 		} else {
-			mapping = remapper.getDeobfMapping(entry);
-
 			if (arg.new_name != null) {
 				mapping = mapping.withName(arg.new_name);
 			}
@@ -67,13 +69,15 @@ public record EditMappingTool(EnigmaProject project) implements TypedArgTool<Edi
 		}
 
 		ValidationContext vc = new ValidationContext();
-		remapper.validatePutMapping(vc, entry, mapping);
 
-		if (!vc.canProceed()) {
+		if (!remapper.putMapping(vc, entry, mapping)) {
 			return McpTools.error("Validation failed: " + vc);
 		}
 
-		remapper.putMapping(vc, entry, mapping);
+		if (!java.util.Objects.equals(previous.targetName(), mapping.targetName())) {
+			EntryChange<?> change = EntryChange.modify(entry);
+			project.onEntryChange(entry, previous, mapping.targetName() == null ? change.clearDeobfName() : change.withDeobfName(mapping.targetName()));
+		}
 
 		// Build response highlighting what changed
 		StringBuilder response = new StringBuilder("Updated ");

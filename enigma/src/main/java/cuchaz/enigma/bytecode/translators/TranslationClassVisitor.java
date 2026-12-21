@@ -20,6 +20,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.RecordComponentVisitor;
 import org.objectweb.asm.TypePath;
 
+import cuchaz.enigma.analysis.index.JarIndex;
 import cuchaz.enigma.translation.Translator;
 import cuchaz.enigma.translation.representation.MethodDescriptor;
 import cuchaz.enigma.translation.representation.TypeDescriptor;
@@ -31,12 +32,18 @@ import cuchaz.enigma.translation.representation.entry.MethodEntry;
 
 public class TranslationClassVisitor extends ClassVisitor {
 	private final Translator translator;
+	private final JarIndex jarIndex;
 
 	private ClassDefEntry obfClassEntry;
 
 	public TranslationClassVisitor(Translator translator, int api, ClassVisitor cv) {
+		this(translator, null, api, cv);
+	}
+
+	public TranslationClassVisitor(Translator translator, JarIndex jarIndex, int api, ClassVisitor cv) {
 		super(api, cv);
 		this.translator = translator;
+		this.jarIndex = jarIndex;
 	}
 
 	@Override
@@ -55,7 +62,7 @@ public class TranslationClassVisitor extends ClassVisitor {
 		FieldDefEntry entry = FieldDefEntry.parse(obfClassEntry, access, name, desc, signature);
 		FieldDefEntry translatedEntry = translator.translate(entry);
 		FieldVisitor fv = super.visitField(translatedEntry.getAccess().getFlags(), translatedEntry.getName(), translatedEntry.getDesc().toString(), translatedEntry.getSignature().toString(), value);
-		return new TranslationFieldVisitor(translator, translatedEntry, api, fv);
+		return new TranslationFieldVisitor(translator, jarIndex, translatedEntry, api, fv);
 	}
 
 	@Override
@@ -69,7 +76,7 @@ public class TranslationClassVisitor extends ClassVisitor {
 		}
 
 		MethodVisitor mv = super.visitMethod(translatedEntry.getAccess().getFlags(), translatedEntry.getName(), translatedEntry.getDesc().toString(), translatedEntry.getSignature().toString(), translatedExceptions);
-		return new TranslationMethodVisitor(translator, obfClassEntry, entry, api, mv);
+		return new TranslationMethodVisitor(translator, jarIndex, obfClassEntry, entry, api, mv);
 	}
 
 	@Override
@@ -101,16 +108,18 @@ public class TranslationClassVisitor extends ClassVisitor {
 
 	@Override
 	public AnnotationVisitor visitAnnotation(String desc, boolean visible) {
-		TypeDescriptor translatedDesc = translator.translate(new TypeDescriptor(desc));
+		TypeDescriptor originalDesc = new TypeDescriptor(desc);
+		TypeDescriptor translatedDesc = translator.translate(originalDesc);
 		AnnotationVisitor av = super.visitAnnotation(translatedDesc.toString(), visible);
-		return new TranslationAnnotationVisitor(translator, translatedDesc.getTypeEntry(), api, av);
+		return new TranslationAnnotationVisitor(translator, originalDesc.getTypeEntry(), jarIndex, api, av);
 	}
 
 	@Override
 	public AnnotationVisitor visitTypeAnnotation(int typeRef, TypePath typePath, String desc, boolean visible) {
-		TypeDescriptor translatedDesc = translator.translate(new TypeDescriptor(desc));
+		TypeDescriptor originalDesc = new TypeDescriptor(desc);
+		TypeDescriptor translatedDesc = translator.translate(originalDesc);
 		AnnotationVisitor av = super.visitTypeAnnotation(typeRef, typePath, translatedDesc.toString(), visible);
-		return new TranslationAnnotationVisitor(translator, translatedDesc.getTypeEntry(), api, av);
+		return new TranslationAnnotationVisitor(translator, originalDesc.getTypeEntry(), jarIndex, api, av);
 	}
 
 	@Override
@@ -119,6 +128,6 @@ public class TranslationClassVisitor extends ClassVisitor {
 		FieldDefEntry entry = FieldDefEntry.parse(obfClassEntry, 0, name, desc, signature);
 		FieldDefEntry translatedEntry = translator.translate(entry);
 		RecordComponentVisitor fv = super.visitRecordComponent(translatedEntry.getName(), translatedEntry.getDesc().toString(), translatedEntry.getSignature().toString());
-		return new TranslationRecordComponentVisitor(translator, api, fv);
+		return new TranslationRecordComponentVisitor(translator, jarIndex, api, fv);
 	}
 }

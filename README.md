@@ -18,12 +18,21 @@ Enigma includes the following open-source libraries:
 
 ## Usage
 
-Pre-compiled jars can be found on the [fabric maven](https://maven.fabricmc.net/cuchaz/enigma-swing/).
+The NanoForged fork publishes `enigma`, `enigma-server`, `enigma-swing`, `enigma-cli` and
+`enigma-mcp` under the Maven group `io.github.nanoforged.enigma`. All modules use
+`enigma_version` from `gradle.properties`. To use a local revision with Paragon, match
+the version in its `alphacore/gradle/libs.versions.toml` and run the following with JDK 21.
+
+```sh
+./gradlew build publishToMavenLocal
+```
+
+The Swing, CLI and MCP modules also produce standalone JARs with the `all` classifier.
 
 ### Launching the GUI
 
-`java -jar enigma.jar`
+`./gradlew :enigma-swing:run`
 
 ### On the command line
 
-`java -cp enigma.jar cuchaz.enigma.command.Main`
+`./gradlew :enigma-cli:run`

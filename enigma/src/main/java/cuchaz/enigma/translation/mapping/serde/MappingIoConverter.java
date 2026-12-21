@@ -75,20 +75,18 @@ public class MappingIoConverter {
 			newMappingTree.visitComment(MappedElementKind.CLASS, mapping.javadoc());
 		}
 
-		do {
-			mapping = oldMappingTree.get(classEntry);
+		// An entry may exist only to hold member mappings or a comment.
+		// An explicit child name still needs its source parent if the parent is unnamed.
+		if (mapping != null && mapping.targetName() != null) {
+			parts.addFirst(mapping.targetName());
 
-			if (mapping != null && mapping.targetName() != null) {
-				parts.addFirst(mapping.targetName());
-			} else {
-				parts.addFirst(classEntry.getName());
+			for (ClassEntry outer = classEntry.getOuterClass(); outer != null; outer = outer.getOuterClass()) {
+				EntryMapping parent = oldMappingTree.get(outer);
+				parts.addFirst(parent != null && parent.targetName() != null ? parent.targetName() : outer.getName());
 			}
 
-			classEntry = classEntry.getOuterClass();
-		} while (classEntry != null);
-
-		String mappedName = String.join("$", parts);
-		newMappingTree.visitDstName(MappedElementKind.CLASS, 0, mappedName);
+			newMappingTree.visitDstName(MappedElementKind.CLASS, 0, String.join("$", parts));
+		}
 
 		for (EntryTreeNode<EntryMapping> child : classNode.getChildNodes()) {
 			Entry<?> entry = child.getEntry();
@@ -198,7 +196,8 @@ public class MappingIoConverter {
 		ClassEntry currentClass = new ClassEntry(classMapping.getSrcName());
 		String dstName = classMapping.getDstName(0);
 
-		if (dstName != null) {
+		// A flat intermediary ID owns its entire target, including any '$' segments.
+		if (dstName != null && currentClass.isInnerClass()) {
 			dstName = dstName.substring(dstName.lastIndexOf('$') + 1);
 		}
 

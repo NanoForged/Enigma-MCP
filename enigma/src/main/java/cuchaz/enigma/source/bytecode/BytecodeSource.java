@@ -45,7 +45,8 @@ public class BytecodeSource implements Source {
 
 		if (remapper != null) {
 			ClassNode translatedNode = new ClassNode();
-			node.accept(new TranslationClassVisitor(remapper.getDeobfuscator(), Enigma.ASM_VERSION, translatedNode));
+			node.accept(new TranslationClassVisitor(remapper.getDeobfuscator(), remapper.getJarIndex(),
+					Enigma.ASM_VERSION, translatedNode));
 			node = translatedNode;
 		}
 

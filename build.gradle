@@ -4,6 +4,36 @@ plugins {
 	id 'com.diffplug.spotless' version '7.2.1'
 }
 
+def enigmaGroup = 'io.github.nanoforged.enigma'
+def enigmaVersion = providers.gradleProperty('enigma_version').get()
+def mavenUrl = providers.environmentVariable('MAVEN_URL').getOrElse('')
+
+def checkVersion = tasks.register('checkVersion') {
+	doLast {
+		if (enigmaVersion.isBlank()) {
+			throw new GradleException('Set enigma_version before publishing.')
+		}
+
+		if (enigmaVersion.endsWith('-SNAPSHOT') || mavenUrl.isBlank()) {
+			return
+		}
+
+		def base = mavenUrl.replaceAll('/+$', '')
+		def metadata = URI.create("${base}/${enigmaGroup.replace('.', '/')}/enigma/maven-metadata.xml")
+		def xml
+		try {
+			xml = metadata.toURL().getText(connectTimeout: 10000, readTimeout: 10000)
+		} catch (FileNotFoundException firstRelease) {
+			return
+		}
+
+		def versions = new groovy.xml.XmlSlurper().parseText(xml).versioning.versions.version*.text()
+		if (versions.contains(enigmaVersion)) {
+			throw new GradleException("${enigmaGroup}:enigma:${enigmaVersion} has already been released.")
+		}
+	}
+}
+
 subprojects {
 	apply plugin: 'java'
 	apply plugin: 'maven-publish'
@@ -18,7 +48,7 @@ subprojects {
 
 	dependencies {
 		implementation 'com.google.code.gson:gson:2.10.1'
-		implementation 'net.fabricmc:mapping-io:0.7.1'
+		implementation 'net.fabricmc:mapping-io:0.8.0'
 		
 		compileOnly 'org.jetbrains:annotations:24.0.1'
 
@@ -26,10 +56,12 @@ subprojects {
 		testImplementation 'org.hamcrest:hamcrest:2.2'
 	}
 
-	group = 'cuchaz'
-	version = property("enigma_version").toString()
+	group = enigmaGroup
+	version = enigmaVersion
 
-	version = version + (System.getenv("GITHUB_ACTIONS") ? "" : "+local")
+	tasks.withType(PublishToMavenRepository).configureEach {
+		dependsOn checkVersion
+	}
 
 	java {
 		withSourcesJar()
@@ -72,32 +104,18 @@ subprojects {
 allprojects {
 	publishing {
 		repositories {
-			mavenLocal()
-
-			def ENV = System.getenv()
-			if (ENV.MAVEN_URL) {
+			if (!mavenUrl.isBlank()) {
 				maven {
-					url ENV.MAVEN_URL
-					credentials {
-						username ENV.MAVEN_USERNAME
-						password ENV.MAVEN_PASSWORD
+					name = 'nanoForged'
+					url = mavenUrl
+					if (url.scheme != 'file') {
+						credentials {
+							username = providers.environmentVariable('MAVEN_USERNAME').orNull
+							password = providers.environmentVariable('MAVEN_PASSWORD').orNull
+						}
 					}
 				}
 			}
 		}
 	}
 }
-
-// A task to ensure that the version being released has not already been released.
-tasks.register('checkVersion') {
-	doFirst {
-		def xml = new URL("https://maven.fabricmc.net/cuchaz/enigma/maven-metadata.xml").text
-		def metadata = new groovy.xml.XmlSlurper().parseText(xml)
-		def versions = metadata.versioning.versions.version*.text();
-		if (versions.contains(version)) {
-			throw new RuntimeException("${version} has already been released!")
-		}
-	}
-}
-
-publish.mustRunAfter checkVersion

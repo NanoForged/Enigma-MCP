@@ -161,6 +161,10 @@ public class EntryRemapper {
 		return obfResolver;
 	}
 
+	public JarIndex getJarIndex() {
+		return jarIndex;
+	}
+
 	public MappingValidator getValidator() {
 		return validator;
 	}

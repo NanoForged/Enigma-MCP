@@ -27,6 +27,10 @@ public final class EntryChange<E extends Entry<?>> {
 		return new EntryChange<>(target, TristateChange.unchanged(), TristateChange.unchanged(), TristateChange.unchanged());
 	}
 
+	public <T extends Entry<?>> EntryChange<T> withTarget(T target) {
+		return new EntryChange<>(target, deobfName, javadoc, access);
+	}
+
 	public EntryChange<E> withDeobfName(String name) {
 		return new EntryChange<>(this.target, TristateChange.set(name), this.javadoc, this.access);
 	}

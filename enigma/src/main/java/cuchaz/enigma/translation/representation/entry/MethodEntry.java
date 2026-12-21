@@ -75,7 +75,7 @@ public class MethodEntry extends ParentedEntry<ClassEntry> implements Comparable
 
 	@Override
 	public MethodEntry withParent(ClassEntry parent) {
-		return new MethodEntry(new ClassEntry(parent.getFullName()), name, descriptor, javadocs);
+		return new MethodEntry(parent, name, descriptor, javadocs);
 	}
 
 	@Override

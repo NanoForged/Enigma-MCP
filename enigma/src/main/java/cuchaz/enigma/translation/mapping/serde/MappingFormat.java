@@ -20,6 +20,7 @@ import org.jetbrains.annotations.ApiStatus;
 import cuchaz.enigma.ProgressListener;
 import cuchaz.enigma.analysis.index.JarIndex;
 import cuchaz.enigma.translation.mapping.EntryMapping;
+import cuchaz.enigma.translation.mapping.EntryRemapper;
 import cuchaz.enigma.translation.mapping.MappingDelta;
 import cuchaz.enigma.translation.mapping.MappingOperations;
 import cuchaz.enigma.translation.mapping.serde.enigma.EnigmaMappingsWriter;
@@ -110,7 +111,6 @@ public enum MappingFormat {
 
 	private final FileType fileType;
 	private final net.fabricmc.mappingio.format.MappingFormat mappingIoCounterpart;
-	private boolean usedMappingIoWriterLast;
 
 	MappingFormat(FileType fileType, net.fabricmc.mappingio.format.MappingFormat mappingIoCounterpart) {
 		this.fileType = fileType;
@@ -121,15 +121,24 @@ public enum MappingFormat {
 		write(mappings, MappingDelta.added(mappings), path, progressListener, saveParameters);
 	}
 
+	/** Keep pending edits until the writer has successfully saved them. */
+	public void save(EntryRemapper mapper, Path path, ProgressListener progress, MappingSaveParameters parameters, boolean saveAll) {
+		mapper.getObfToDeobf().save((snapshot, delta) ->
+				write(snapshot, saveAll ? MappingDelta.added(snapshot) : delta, path, progress, parameters));
+	}
+
 	public void write(EntryTree<EntryMapping> mappings, MappingDelta<EntryMapping> delta, Path path, ProgressListener progressListener, MappingSaveParameters saveParameters) {
 		if (!isWritable()) {
 			throw new UnsupportedOperationException("Mapping format " + this + " does not support writing");
 		}
 
 		try {
-			if (this == ENIGMA_DIRECTORY) { // TODO: Remove once MIO supports deltas
-				EnigmaMappingsWriter.DIRECTORY.write(mappings, usedMappingIoWriterLast ? MappingDelta.added(mappings) : delta, path, progressListener, saveParameters, true);
-				usedMappingIoWriterLast = false;
+			if (this == ENIGMA_DIRECTORY) {
+				// The mapping-io writer splits target names at the source nesting depth.
+				// Enigma's native writer preserves flat IDs mapped to Outer$Inner.
+				EnigmaMappingsWriter.DIRECTORY.write(mappings, delta, path, progressListener, saveParameters);
+			} else if (this == ENIGMA_FILE) {
+				EnigmaMappingsWriter.writeFile(mappings, path);
 			} else {
 				if (this == PROGUARD) {
 					mappings = MappingOperations.invert(mappings);
@@ -141,7 +150,6 @@ public enum MappingFormat {
 
 				tree.accept(MappingWriter.create(path, mappingIoCounterpart), VisitOrder.createByName());
 				progressListener.step(1, I18n.translate("progress.done"));
-				usedMappingIoWriterLast = true;
 			}
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);

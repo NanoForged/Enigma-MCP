@@ -2,7 +2,9 @@ package cuchaz.enigma.translation;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
@@ -22,6 +24,9 @@ import cuchaz.enigma.translation.representation.entry.ParentedEntry;
 public class ObfuscatingTranslator implements Translator {
 	private final JarIndex jarIndex;
 
+	// A flat source entry mapped to Outer$Inner and a parsed display name have
+	// different parent chains. Both refer to the same JVM binary name.
+	private final Map<String, ClassEntry> classesByName = new HashMap<>();
 	private final EntryTree<EntryMapping> inverseMappings = new HashEntryTree<>();
 	private final EntryResolver resolver = new ObfuscatingResolver();
 
@@ -37,6 +42,14 @@ public class ObfuscatingTranslator implements Translator {
 			return null;
 		}
 
+		if (translatable instanceof ClassEntry cls) {
+			ClassEntry source = classesByName.get(cls.getFullName());
+
+			if (source != null) {
+				return TranslateResult.deobfuscated((T) source);
+			}
+		}
+
 		if (translatable instanceof FieldEntry || translatable instanceof MethodEntry) {
 			ParentedEntry<ClassEntry> key = obfOwnerAndDesc((ParentedEntry<ClassEntry>) translatable);
 			EntryMapping mapping = inverseMappings.get(key);
@@ -47,11 +60,8 @@ public class ObfuscatingTranslator implements Translator {
 	}
 
 	public void refreshAll(Translator deobfuscator) {
+		refreshClasses(deobfuscator);
 		inverseMappings.clear();
-
-		for (ClassEntry clazz : jarIndex.getEntryIndex().getClasses()) {
-			inverseMappings.insert(deobfuscator.extendedTranslate(clazz).getValue(), new EntryMapping(clazz.getName()));
-		}
 
 		for (FieldEntry field : jarIndex.getEntryIndex().getFields()) {
 			inverseMappings.insert(obfOwnerAndDesc(deobfuscator.extendedTranslate(field).getValue()), new EntryMapping(field.getName()));
@@ -59,6 +69,15 @@ public class ObfuscatingTranslator implements Translator {
 
 		for (MethodEntry method : jarIndex.getEntryIndex().getMethods()) {
 			inverseMappings.insert(obfOwnerAndDesc(deobfuscator.extendedTranslate(method).getValue()), new EntryMapping(method.getName()));
+		}
+	}
+
+	public void refreshClasses(Translator deobfuscator) {
+		classesByName.clear();
+
+		for (ClassEntry clazz : jarIndex.getEntryIndex().getClasses()) {
+			String name = deobfuscator.extendedTranslate(clazz).getValue().getFullName();
+			classesByName.put(name, clazz);
 		}
 	}
 

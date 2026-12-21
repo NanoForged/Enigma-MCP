@@ -70,13 +70,13 @@ public record SaveTool(EnigmaProject project, EnigmaMcpMain main) implements Typ
 		}
 
 		try {
-			arg.format.write(
-					remapper.getObfToDeobf(),
-					remapper.takeMappingDelta(),
-					targetPath,
-					ProgressListener.none(),
-					project.getEnigma().getProfile().getMappingSaveParameters()
-			);
+			if (arg.format == main.getMappingFormat() && targetPath.toAbsolutePath().normalize().equals(main.getMappingFile().toAbsolutePath().normalize())) {
+				arg.format.save(remapper, targetPath, ProgressListener.none(), project.getEnigma().getProfile().getMappingSaveParameters(), false);
+			} else {
+				// Exporting a copy must include unchanged classes and keep the original's pending edits.
+				arg.format.write(remapper.getObfToDeobf(), targetPath, ProgressListener.none(), project.getEnigma().getProfile().getMappingSaveParameters());
+			}
+
 			return McpTools.ok("Mappings saved to " + targetPath.toAbsolutePath());
 		} catch (Exception e) {
 			return McpTools.error("Failed to save mappings: " + e.getMessage());

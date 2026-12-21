@@ -143,7 +143,7 @@ public class DedicatedEnigmaServer extends EnigmaServer {
 	}
 
 	private void saveMappings() {
-		mappingFormat.write(getMappings().getObfToDeobf(), getMappings().takeMappingDelta(), mappingsFile, ProgressListener.none(), profile.getMappingSaveParameters());
+		mappingFormat.save(getMappings(), mappingsFile, ProgressListener.none(), profile.getMappingSaveParameters(), false);
 		log.flush();
 	}
 

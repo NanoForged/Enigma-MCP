@@ -84,7 +84,6 @@ import cuchaz.enigma.translation.mapping.EntryChange;
 import cuchaz.enigma.translation.mapping.EntryMapping;
 import cuchaz.enigma.translation.mapping.EntryRemapper;
 import cuchaz.enigma.translation.mapping.EntryUtil;
-import cuchaz.enigma.translation.mapping.MappingDelta;
 import cuchaz.enigma.translation.mapping.ResolutionStrategy;
 import cuchaz.enigma.translation.mapping.serde.MappingFormat;
 import cuchaz.enigma.translation.mapping.serde.MappingParseException;
@@ -254,17 +253,10 @@ public class GuiController implements ClientPacketHandler, GuiView, DataInvalida
 			EntryRemapper mapper = project.getMapper();
 			MappingSaveParameters saveParameters = enigma.getProfile().getMappingSaveParameters();
 
-			MappingDelta<EntryMapping> delta = mapper.takeMappingDelta();
-			boolean saveAll = !path.equals(loadedMappingPath);
-
+			boolean saveAll = format != loadedMappingFormat || !path.equals(loadedMappingPath);
+			format.save(mapper, path, progress, saveParameters, saveAll);
 			loadedMappingFormat = format;
 			loadedMappingPath = path;
-
-			if (saveAll) {
-				format.write(mapper.getObfToDeobf(), path, progress, saveParameters);
-			} else {
-				format.write(mapper.getObfToDeobf(), delta, path, progress, saveParameters);
-			}
 		});
 	}
 
@@ -578,6 +570,12 @@ public class GuiController implements ClientPacketHandler, GuiView, DataInvalida
 	}
 
 	public void applyChange(ValidationContext vc, EntryChange<?> change) {
+		change = EntryUtil.resolveTarget(vc, project, change);
+
+		if (!vc.canProceed()) {
+			return;
+		}
+
 		this.applyChange0(vc, change);
 		gui.showStructure(gui.getActiveEditor());
 

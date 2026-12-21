@@ -3,6 +3,7 @@ package cuchaz.enigma.translation.mapping.tree;
 import java.util.AbstractCollection;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 import org.jetbrains.annotations.Nullable;
@@ -16,9 +17,11 @@ import cuchaz.enigma.translation.representation.entry.Entry;
 
 public class DeltaTrackingTree<T> extends AbstractCollection<EntryTreeNode<T>> implements EntryTree<T> {
 	private final EntryTree<T> delegate;
+	private final Object saveLock = new Object();
 
 	private EntryTree<T> deltaReference;
 	private EntryTree<Object> changes = new HashEntryTree<>();
+	private boolean saving;
 
 	public DeltaTrackingTree(EntryTree<T> delegate) {
 		this.delegate = delegate;
@@ -30,19 +33,19 @@ public class DeltaTrackingTree<T> extends AbstractCollection<EntryTreeNode<T>> i
 	}
 
 	@Override
-	public void insert(Entry<?> entry, T value) {
+	public synchronized void insert(Entry<?> entry, T value) {
 		trackChange(entry);
 		delegate.insert(entry, value);
 	}
 
 	@Nullable
 	@Override
-	public T remove(Entry<?> entry) {
+	public synchronized T remove(Entry<?> entry) {
 		trackChange(entry);
 		return delegate.remove(entry);
 	}
 
-	public void trackChange(Entry<?> entry) {
+	public synchronized void trackChange(Entry<?> entry) {
 		changes.insert(entry, MappingDelta.PLACEHOLDER);
 	}
 
@@ -101,17 +104,44 @@ public class DeltaTrackingTree<T> extends AbstractCollection<EntryTreeNode<T>> i
 	}
 
 	public MappingDelta<T> takeDelta() {
-		MappingDelta<T> delta = new MappingDelta<>(deltaReference, changes);
-		resetDelta();
-		return delta;
+		synchronized (saveLock) {
+			synchronized (this) {
+				MappingDelta<T> delta = new MappingDelta<>(deltaReference, changes);
+				deltaReference = new HashEntryTree<>(delegate);
+				changes = new HashEntryTree<>();
+				return delta;
+			}
+		}
 	}
 
-	private void resetDelta() {
-		deltaReference = new HashEntryTree<>(delegate);
-		changes = new HashEntryTree<>();
+	/** Serialize saves, but allow edits while the writer works on a stable snapshot. */
+	public void save(BiConsumer<EntryTree<T>, MappingDelta<T>> writer) {
+		synchronized (saveLock) {
+			EntryTree<T> snapshot;
+			MappingDelta<T> delta;
+
+			synchronized (this) {
+				snapshot = new HashEntryTree<>(delegate);
+				delta = new MappingDelta<>(deltaReference, changes);
+				changes = new HashEntryTree<>();
+				saving = true;
+			}
+
+			try {
+				writer.accept(snapshot, delta);
+				deltaReference = snapshot;
+			} catch (RuntimeException | Error e) {
+				delta.getChanges().getAllEntries().forEach(this::trackChange);
+				throw e;
+			} finally {
+				synchronized (this) {
+					saving = false;
+				}
+			}
+		}
 	}
 
-	public boolean isDirty() {
-		return !changes.isEmpty();
+	public synchronized boolean isDirty() {
+		return saving || !changes.isEmpty();
 	}
 }

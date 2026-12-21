@@ -6,6 +6,7 @@ import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.TypePath;
 
+import cuchaz.enigma.analysis.index.JarIndex;
 import cuchaz.enigma.translation.Translator;
 import cuchaz.enigma.translation.representation.MethodDescriptor;
 import cuchaz.enigma.translation.representation.Signature;
@@ -20,14 +21,21 @@ import cuchaz.enigma.translation.representation.entry.MethodEntry;
 public class TranslationMethodVisitor extends MethodVisitor {
 	private final MethodDefEntry methodEntry;
 	private final Translator translator;
+	private final JarIndex jarIndex;
 
 	private int parameterIndex = 0;
 	private int parameterLvIndex;
 
 	public TranslationMethodVisitor(Translator translator, ClassDefEntry ownerEntry, MethodDefEntry methodEntry, int api, MethodVisitor mv) {
+		this(translator, null, ownerEntry, methodEntry, api, mv);
+	}
+
+	public TranslationMethodVisitor(Translator translator, JarIndex jarIndex,
+			ClassDefEntry ownerEntry, MethodDefEntry methodEntry, int api, MethodVisitor mv) {
 		super(api, mv);
 		this.translator = translator;
 		this.methodEntry = methodEntry;
+		this.jarIndex = jarIndex;
 
 		parameterLvIndex = methodEntry.getAccess().isStatic() ? 0 : 1;
 	}
@@ -80,23 +88,26 @@ public class TranslationMethodVisitor extends MethodVisitor {
 
 	@Override
 	public AnnotationVisitor visitAnnotation(String desc, boolean visible) {
-		TypeDescriptor typeDesc = translator.translate(new TypeDescriptor(desc));
+		TypeDescriptor originalDesc = new TypeDescriptor(desc);
+		TypeDescriptor typeDesc = translator.translate(originalDesc);
 		AnnotationVisitor av = super.visitAnnotation(typeDesc.toString(), visible);
-		return new TranslationAnnotationVisitor(translator, typeDesc.getTypeEntry(), api, av);
+		return new TranslationAnnotationVisitor(translator, originalDesc.getTypeEntry(), jarIndex, api, av);
 	}
 
 	@Override
 	public AnnotationVisitor visitParameterAnnotation(int parameter, String desc, boolean visible) {
-		TypeDescriptor typeDesc = translator.translate(new TypeDescriptor(desc));
+		TypeDescriptor originalDesc = new TypeDescriptor(desc);
+		TypeDescriptor typeDesc = translator.translate(originalDesc);
 		AnnotationVisitor av = super.visitParameterAnnotation(parameter, typeDesc.toString(), visible);
-		return new TranslationAnnotationVisitor(translator, typeDesc.getTypeEntry(), api, av);
+		return new TranslationAnnotationVisitor(translator, originalDesc.getTypeEntry(), jarIndex, api, av);
 	}
 
 	@Override
 	public AnnotationVisitor visitTypeAnnotation(int typeRef, TypePath typePath, String desc, boolean visible) {
-		TypeDescriptor typeDesc = translator.translate(new TypeDescriptor(desc));
+		TypeDescriptor originalDesc = new TypeDescriptor(desc);
+		TypeDescriptor typeDesc = translator.translate(originalDesc);
 		AnnotationVisitor av = super.visitTypeAnnotation(typeRef, typePath, typeDesc.toString(), visible);
-		return new TranslationAnnotationVisitor(translator, typeDesc.getTypeEntry(), api, av);
+		return new TranslationAnnotationVisitor(translator, originalDesc.getTypeEntry(), jarIndex, api, av);
 	}
 
 	@Override

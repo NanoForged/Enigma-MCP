@@ -1,15 +1,28 @@
 name: Release
-on: [ workflow_dispatch ] # Manual trigger
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: enigma-maven-release
 jobs:
-  build:
-    runs-on: ubuntu-22.04
-    container:
-      image: mcr.microsoft.com/openjdk/jdk:21-ubuntu
-      options: --user root
+  release:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: ./gradlew checkVersion build publish --stacktrace
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+      - name: Build and test all modules
+        run: ./gradlew build --stacktrace
+      - name: Publish verified Maven artifacts
         env:
-          MAVEN_URL: ${{ secrets.MAVEN_URL }}
           MAVEN_USERNAME: ${{ secrets.MAVEN_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
+        run: |
+          test -n "$MAVEN_USERNAME" && test -n "$MAVEN_PASSWORD" || exit 1
+          if grep -q '^enigma_version=.*-SNAPSHOT$' gradle.properties; then
+            export MAVEN_URL=https://maven.c0d3.top/snapshots/
+          else
+            export MAVEN_URL=https://maven.c0d3.top/releases/
+          fi
+          ./gradlew checkVersion publishAllPublicationsToNanoForgedRepository --stacktrace
